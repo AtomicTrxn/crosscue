@@ -209,6 +209,95 @@ void main() {
     expect((await store.read())?.authToken, 'token-restored');
   });
 
+  test('a revoked token is replaced via restore and the call retried',
+      () async {
+    final adapter = _FakeChallengeAdapter()
+      ..rejectedAuthHeaders.add('Bearer stale-token');
+    final dio = Dio()..httpClientAdapter = adapter;
+    final store = ChallengeIdentityStore(
+      dao: db.appSettingsDao,
+      secureStore: secureStore,
+    );
+    final api = ChallengeBoardApi(
+      dio: dio,
+      identityStore: store,
+      baseUrl: 'https://api.crosscue.test',
+    );
+    // A token the server no longer accepts (e.g. revoked when another device
+    // restored the same player), plus the synced recovery bundle.
+    await store.write(
+      const ChallengeIdentity(
+        playerId: 'player-1',
+        authToken: 'stale-token',
+        recoverySecret: 'recovery-1',
+      ),
+    );
+
+    final summary = await api.listBoards();
+
+    expect(summary.boards.single.name, 'Friday Crew');
+    expect(adapter.rejectedCalls, 1);
+    expect(adapter.restoreCalls, 1);
+    expect(adapter.bootstrapCalls, 0, reason: 'must keep the same player');
+    expect(adapter.seenAuthHeader, 'Bearer token-restored');
+    final identity = await store.read();
+    expect(identity?.authToken, 'token-restored');
+    expect(identity?.recoverySecret, 'recovery-1');
+  });
+
+  test('concurrent 401s restore only once', () async {
+    final adapter = _FakeChallengeAdapter()
+      ..rejectedAuthHeaders.add('Bearer stale-token');
+    final dio = Dio()..httpClientAdapter = adapter;
+    final store = ChallengeIdentityStore(
+      dao: db.appSettingsDao,
+      secureStore: secureStore,
+    );
+    final api = ChallengeBoardApi(
+      dio: dio,
+      identityStore: store,
+      baseUrl: 'https://api.crosscue.test',
+    );
+    await store.write(
+      const ChallengeIdentity(
+        playerId: 'player-1',
+        authToken: 'stale-token',
+        recoverySecret: 'recovery-1',
+      ),
+    );
+
+    await Future.wait([api.listBoards(), api.listBoards()]);
+
+    expect(adapter.restoreCalls, 1);
+  });
+
+  test('a 401 that persists after restore is surfaced, not looped', () async {
+    final adapter = _FakeChallengeAdapter()
+      ..rejectedAuthHeaders
+          .addAll(['Bearer stale-token', 'Bearer token-restored']);
+    final dio = Dio()..httpClientAdapter = adapter;
+    final store = ChallengeIdentityStore(
+      dao: db.appSettingsDao,
+      secureStore: secureStore,
+    );
+    final api = ChallengeBoardApi(
+      dio: dio,
+      identityStore: store,
+      baseUrl: 'https://api.crosscue.test',
+    );
+    await store.write(
+      const ChallengeIdentity(
+        playerId: 'player-1',
+        authToken: 'stale-token',
+        recoverySecret: 'recovery-1',
+      ),
+    );
+
+    await expectLater(api.listBoards(), throwsA(isA<DioException>()));
+    expect(adapter.rejectedCalls, 2);
+    expect(adapter.restoreCalls, 1);
+  });
+
   test('rotateRecovery stores the new secret', () async {
     final adapter = _FakeChallengeAdapter();
     final dio = Dio()..httpClientAdapter = adapter;
@@ -350,6 +439,10 @@ class _FakeChallengeAdapter implements HttpClientAdapter {
   int deleteCalls = 0;
   String? removedMemberPath;
 
+  /// Auth headers the fake server treats as revoked (401 unauthorized).
+  final Set<String> rejectedAuthHeaders = {};
+  int rejectedCalls = 0;
+
   static const _player = {
     'id': 'player-1',
     'displayName': 'Maya',
@@ -366,6 +459,16 @@ class _FakeChallengeAdapter implements HttpClientAdapter {
     final path = options.uri.path;
     seenClientHeader =
         options.headers[ChallengeBoardApi.clientHeaderName] as String?;
+    final auth = options.headers['authorization'] as String?;
+    if (auth != null && rejectedAuthHeaders.contains(auth)) {
+      rejectedCalls++;
+      return _json(
+        {
+          'error': {'code': 'unauthorized', 'message': 'Invalid auth token.'},
+        },
+        statusCode: 401,
+      );
+    }
     if (path == '/players/bootstrap') {
       bootstrapCalls++;
       return _json({

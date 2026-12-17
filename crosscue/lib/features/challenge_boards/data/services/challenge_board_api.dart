@@ -87,9 +87,11 @@ class ChallengeBoardApi {
   /// Rotates the server-side recovery secret and persists the new value,
   /// invalidating older recovery bundles.
   Future<void> rotateRecovery() async {
-    final response = await _dio.post<Object?>(
-      '$_baseUrl/players/recovery/rotate',
-      options: await _authOptions(),
+    final response = await _authed(
+      (options) => _dio.post<Object?>(
+        '$_baseUrl/players/recovery/rotate',
+        options: options,
+      ),
     );
     final secret = _dataMap(response)['recoverySecret'] as String?;
     if (secret != null) {
@@ -98,18 +100,22 @@ class ChallengeBoardApi {
   }
 
   Future<Player> getProfile() async {
-    final response = await _dio.get<Object?>(
-      '$_baseUrl/players/me',
-      options: await _authOptions(),
+    final response = await _authed(
+      (options) => _dio.get<Object?>(
+        '$_baseUrl/players/me',
+        options: options,
+      ),
     );
     return _player(_dataMap(response)['player'], isMe: true);
   }
 
   Future<Player> updateDisplayName(String displayName) async {
-    final response = await _dio.patch<Object?>(
-      '$_baseUrl/players/me',
-      data: {'displayName': displayName},
-      options: await _authOptions(),
+    final response = await _authed(
+      (options) => _dio.patch<Object?>(
+        '$_baseUrl/players/me',
+        data: {'displayName': displayName},
+        options: options,
+      ),
     );
     return _player(_dataMap(response)['player'], isMe: true);
   }
@@ -127,18 +133,22 @@ class ChallengeBoardApi {
         },
       AvatarKind.initials => {'kind': 'initials'},
     };
-    final response = await _dio.post<Object?>(
-      '$_baseUrl/players/me/avatar',
-      data: data,
-      options: await _authOptions(),
+    final response = await _authed(
+      (options) => _dio.post<Object?>(
+        '$_baseUrl/players/me/avatar',
+        data: data,
+        options: options,
+      ),
     );
     return _player(_dataMap(response)['player'], isMe: true);
   }
 
   Future<ChallengeSummaryResponse> listBoards() async {
-    final response = await _dio.get<Object?>(
-      '$_baseUrl/boards',
-      options: await _authOptions(),
+    final response = await _authed(
+      (options) => _dio.get<Object?>(
+        '$_baseUrl/boards',
+        options: options,
+      ),
     );
     final data = _dataMap(response);
     return ChallengeSummaryResponse(
@@ -148,13 +158,15 @@ class ChallengeBoardApi {
   }
 
   Future<CreateBoardResponse> createBoard(CreateBoardDraft draft) async {
-    final response = await _dio.post<Object?>(
-      '$_baseUrl/boards',
-      data: {
-        'name': draft.name,
-        'rankingMode': draft.rankingMode.apiValue,
-      },
-      options: await _authOptions(),
+    final response = await _authed(
+      (options) => _dio.post<Object?>(
+        '$_baseUrl/boards',
+        data: {
+          'name': draft.name,
+          'rankingMode': draft.rankingMode.apiValue,
+        },
+        options: options,
+      ),
     );
     final data = _dataMap(response);
     return CreateBoardResponse(
@@ -164,9 +176,11 @@ class ChallengeBoardApi {
   }
 
   Future<BoardDetail> getBoardDetail(String boardId) async {
-    final response = await _dio.get<Object?>(
-      '$_baseUrl/boards/$boardId',
-      options: await _authOptions(),
+    final response = await _authed(
+      (options) => _dio.get<Object?>(
+        '$_baseUrl/boards/$boardId',
+        options: options,
+      ),
     );
     final data = _dataMap(response);
     return BoardDetail(
@@ -177,41 +191,51 @@ class ChallengeBoardApi {
   }
 
   Future<InvitePreview> previewInvite(String inviteLink) async {
-    final response = await _dio.post<Object?>(
-      '$_baseUrl/invites/preview',
-      data: {'inviteLink': inviteLink},
-      options: await _authOptions(),
+    final response = await _authed(
+      (options) => _dio.post<Object?>(
+        '$_baseUrl/invites/preview',
+        data: {'inviteLink': inviteLink},
+        options: options,
+      ),
     );
     return _invitePreview(_dataMap(response)['invite']);
   }
 
   Future<Board?> joinInvite(String inviteLink) async {
-    final response = await _dio.post<Object?>(
-      '$_baseUrl/invites/join',
-      data: {'inviteLink': inviteLink},
-      options: await _authOptions(),
+    final response = await _authed(
+      (options) => _dio.post<Object?>(
+        '$_baseUrl/invites/join',
+        data: {'inviteLink': inviteLink},
+        options: options,
+      ),
     );
     return _board(_dataMap(response)['board']);
   }
 
   Future<void> removeMember(String boardId, String playerId) async {
-    await _dio.delete<Object?>(
-      '$_baseUrl/boards/$boardId/members/$playerId',
-      options: await _authOptions(),
+    await _authed(
+      (options) => _dio.delete<Object?>(
+        '$_baseUrl/boards/$boardId/members/$playerId',
+        options: options,
+      ),
     );
   }
 
   Future<void> leaveBoard(String boardId) async {
-    await _dio.post<Object?>(
-      '$_baseUrl/boards/$boardId/leave',
-      options: await _authOptions(),
+    await _authed(
+      (options) => _dio.post<Object?>(
+        '$_baseUrl/boards/$boardId/leave',
+        options: options,
+      ),
     );
   }
 
   Future<String> regenerateInvite(String boardId) async {
-    final response = await _dio.post<Object?>(
-      '$_baseUrl/boards/$boardId/invite/regenerate',
-      options: await _authOptions(),
+    final response = await _authed(
+      (options) => _dio.post<Object?>(
+        '$_baseUrl/boards/$boardId/invite/regenerate',
+        options: options,
+      ),
     );
     return _dataMap(response)['inviteLink'] as String;
   }
@@ -219,10 +243,12 @@ class ChallengeBoardApi {
   Future<String> freshInviteLink(String boardId) => regenerateInvite(boardId);
 
   Future<void> submitSolveResult(ChallengeSolveSubmission submission) async {
-    await _dio.post<Object?>(
-      '$_baseUrl/results',
-      data: submission.toJson(),
-      options: await _authOptions(),
+    await _authed(
+      (options) => _dio.post<Object?>(
+        '$_baseUrl/results',
+        data: submission.toJson(),
+        options: options,
+      ),
     );
   }
 
@@ -241,6 +267,47 @@ class ChallengeBoardApi {
       ),
     );
     await _identityStore.clear();
+  }
+
+  /// In-flight re-authentication, shared so concurrent 401s restore once.
+  Future<void>? _reauth;
+
+  /// Sends an authenticated request. If the server rejects the stored token
+  /// (e.g. it was revoked or pruned server-side), drops it, restores the
+  /// same player from the recovery bundle, and retries once. Without this a
+  /// dead token made every Challenge Boards call fail until reinstall.
+  Future<Response<Object?>> _authed(
+    Future<Response<Object?>> Function(Options options) send,
+  ) async {
+    final options = await _authOptions();
+    try {
+      return await send(options);
+    } on DioException catch (error) {
+      if (!_isInvalidToken(error)) rethrow;
+      final rejected = options.headers?['authorization'];
+      await (_reauth ??=
+          _replaceRejectedToken(rejected).whenComplete(() => _reauth = null));
+      return send(await _authOptions());
+    }
+  }
+
+  Future<void> _replaceRejectedToken(Object? rejectedHeader) async {
+    final current = await _identityStore.read();
+    // Another request may already have replaced the token.
+    if (current != null && 'Bearer ${current.authToken}' == rejectedHeader) {
+      await _identityStore.clearAuthToken();
+    }
+    await _authOptions();
+  }
+
+  static bool _isInvalidToken(DioException error) {
+    final response = error.response;
+    if (response?.statusCode != 401) return false;
+    final data = response?.data;
+    final nested = data is Map ? data['error'] : null;
+    final code =
+        nested is Map ? nested['code'] : (data is Map ? data['code'] : null);
+    return code == 'unauthorized';
   }
 
   Future<Options> _authOptions() async {

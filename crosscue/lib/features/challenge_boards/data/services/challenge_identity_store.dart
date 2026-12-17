@@ -78,6 +78,13 @@ class ChallengeIdentityStore {
   Future<void> writeRecoverySecret(String recoverySecret) =>
       dao.setValue(recoverySecretKey, recoverySecret);
 
+  /// Forgets only the auth token, e.g. after the server rejects it. The
+  /// recovery bundle is kept so the next request restores the same player.
+  Future<void> clearAuthToken() async {
+    await secureStore.delete(authTokenKey);
+    await dao.removeValue(authTokenKey);
+  }
+
   /// Forgets the player id, auth token, and recovery bundle on this device,
   /// e.g. after server-side player deletion.
   Future<void> clear() async {
