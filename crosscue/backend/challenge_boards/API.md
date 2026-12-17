@@ -90,8 +90,10 @@ its private app-storage recovery bundle to restore identity after device restore
 
 `POST /players/restore`
 
-Unauthenticated. Exchanges a recovery bundle for a fresh auth token (the previous
-token is invalidated).
+Unauthenticated. Exchanges a recovery bundle for a fresh auth token for this
+device. Tokens already issued to the player's other devices stay valid (the
+recovery bundle syncs across a user's devices); the server keeps the 10 newest
+tokens per player and prunes older ones.
 
 Request:
 

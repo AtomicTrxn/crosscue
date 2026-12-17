@@ -633,6 +633,81 @@ test('player restore exchanges recovery secret for a fresh token', async () => {
   });
 });
 
+test('restoring on a second device keeps the first device signed in', async () => {
+  const app = await createApp();
+  const phone = await app.bootstrap('Maya');
+
+  // A second device restores from the synced recovery bundle.
+  const laptop = await app.fetchJson('/players/restore', {
+    method: 'POST',
+    body: { playerId: phone.player.id, recoverySecret: phone.recoverySecret },
+  });
+
+  // Both devices can still create and list boards.
+  await app.fetchJson('/boards', {
+    method: 'POST',
+    token: phone.authToken,
+    body: { name: 'Phone Board' },
+    status: 201,
+  });
+  const listed = await app.fetchJson('/boards', { token: laptop.authToken });
+  assert.equal(listed.boards.length, 1);
+  const me = await app.fetchJson('/players/me', { token: phone.authToken });
+  assert.equal(me.player.id, phone.player.id);
+});
+
+test('restore keeps only the newest tokens per player', async () => {
+  const app = await createApp();
+  const maya = await app.bootstrap('Maya');
+  const tokens = [];
+  for (let i = 0; i < 10; i += 1) {
+    const restored = await app.fetchJson('/players/restore', {
+      method: 'POST',
+      body: { playerId: maya.player.id, recoverySecret: maya.recoverySecret },
+    });
+    tokens.push(restored.authToken);
+  }
+  const count = app.env.DB.db
+    .prepare('select count(*) as n from player_tokens where player_id = ?')
+    .get(maya.player.id);
+  assert.equal(count.n, 10);
+  // The bootstrap token was the oldest of 11 and was pruned.
+  await app.fetchJson('/players/me', { token: maya.authToken, status: 401 });
+  for (const token of tokens) {
+    await app.fetchJson('/players/me', { token });
+  }
+});
+
+test('a legacy token stored only on players still authenticates', async () => {
+  const app = await createApp();
+  const maya = await app.bootstrap('Maya');
+  // Simulate a token issued by a Worker that predates player_tokens.
+  app.env.DB.db.prepare('delete from player_tokens').run();
+
+  const me = await app.fetchJson('/players/me', { token: maya.authToken });
+  assert.equal(me.player.id, maya.player.id);
+  const copied = app.env.DB.db
+    .prepare('select count(*) as n from player_tokens where player_id = ?')
+    .get(maya.player.id);
+  assert.equal(copied.n, 1, 'legacy token is copied into player_tokens');
+});
+
+test('deleting a player revokes every device token', async () => {
+  const app = await createApp();
+  const phone = await app.bootstrap('Maya');
+  const laptop = await app.fetchJson('/players/restore', {
+    method: 'POST',
+    body: { playerId: phone.player.id, recoverySecret: phone.recoverySecret },
+  });
+  await app.fetchJson('/players/me', { method: 'DELETE', token: laptop.authToken });
+  await app.fetchJson('/players/me', { token: phone.authToken, status: 401 });
+  await app.fetchJson('/players/me', { token: laptop.authToken, status: 401 });
+  const left = app.env.DB.db
+    .prepare('select count(*) as n from player_tokens where player_id = ?')
+    .get(phone.player.id);
+  assert.equal(left.n, 0);
+});
+
 test('rotating the recovery secret invalidates the old one', async () => {
   const app = await createApp();
   const maya = await app.bootstrap('Maya');
